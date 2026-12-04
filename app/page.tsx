@@ -123,7 +123,7 @@ export default function LoginContabilidadePage() {
       <div style={estilos.cardElevado}>
         {/* CABEÇALHO DO CARD */}
         <div style={estilos.cabecalho}>
-          <div style={estilos.badgePortal}>PORTAL DA CONTABILIDADE</div>
+          <div style={estilos.badgePortal}>CONTABILIDADE</div>
           <h1 style={estilos.tituloModal}>Aceda à sua Conta</h1>
           <p style={estilos.subtituloModal}>
             Consulte as consolidações de RPA, impostos e relatórios contábeis em tempo real

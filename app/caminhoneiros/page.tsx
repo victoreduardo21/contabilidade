@@ -6,18 +6,19 @@
  * Localização no VS Code: app/caminhoneiros/page.tsx
  * Rota no Navegador: http://localhost:3003/caminhoneiros
  * Tecnologias: Next.js (App Router), React, TypeScript
- * Descrição: Exibe a lista completa de motoristas cadastrados na base de dados.
+ * Descrição: Exibe a lista completa de motoristas cadastrados na base de dados
+ *            com formatação correta de data de nascimento (serial Excel, ISO e BR).
  * ============================================================================
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 
 interface Caminhoneiro {
   _id: string;
   nome?: string;
   nomeCompleto?: string;
   cpf?: string;
-  dataNascimento?: string;
+  dataNascimento?: string | number | null;
   telefone?: string;
   celular?: string;
   pix?: string;
@@ -26,6 +27,63 @@ interface Caminhoneiro {
   cidade?: string;
   uf?: string;
   ativo?: boolean;
+}
+
+/**
+ * Formata datas vindas como:
+ * - Número serial do Excel/Sheets (ex.: 28466 -> 04/12/1977)
+ * - Data ISO / Date (ex.: 1973-05-25T00:00:00.000Z -> 25/05/1973)
+ * - Texto em DD/MM/AAAA (ex.: 25/05/1973 -> 25/05/1973)
+ */
+function formatarDataNascimento(valor?: string | number | null): string {
+  if (valor === undefined || valor === null) return 'N/D';
+
+  const textoLimpo = String(valor).trim();
+  if (!textoLimpo || textoLimpo.toUpperCase() === 'N/D' || textoLimpo === '-') {
+    return 'N/D';
+  }
+
+  // 1) Se já estiver no formato DD/MM/AAAA
+  const matchBR = textoLimpo.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (matchBR) {
+    const dia = matchBR[1].padStart(2, '0');
+    const mes = matchBR[2].padStart(2, '0');
+    const ano = matchBR[3];
+    return `${dia}/${mes}/${ano}`;
+  }
+
+  // 2) Se for número serial do Excel (ex.: 25982, 28466)
+  const numeroSerial = Number(textoLimpo.replace(',', '.'));
+  if (!Number.isNaN(numeroSerial) && Number.isFinite(numeroSerial) && numeroSerial > 1 && numeroSerial < 100000) {
+    // Base padrão do Excel: 1899-12-30 em UTC (compensa o bug do ano bissexto de 1900 do Excel)
+    const baseExcelUtc = Date.UTC(1899, 11, 30);
+    const msData = baseExcelUtc + Math.round(numeroSerial) * 86400000;
+    const dataObj = new Date(msData);
+
+    if (!Number.isNaN(dataObj.getTime())) {
+      const dia = String(dataObj.getUTCDate()).padStart(2, '0');
+      const mes = String(dataObj.getUTCMonth() + 1).padStart(2, '0');
+      const ano = dataObj.getUTCFullYear();
+      return `${dia}/${mes}/${ano}`;
+    }
+  }
+
+  // 3) Se for string ISO ou YYYY-MM-DD
+  const matchIso = textoLimpo.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (matchIso) {
+    return `${matchIso[3]}/${matchIso[2]}/${matchIso[1]}`;
+  }
+
+  // 4) Fallback para Date parseável
+  const dataObj = new Date(textoLimpo);
+  if (!Number.isNaN(dataObj.getTime())) {
+    const dia = String(dataObj.getUTCDate()).padStart(2, '0');
+    const mes = String(dataObj.getUTCMonth() + 1).padStart(2, '0');
+    const ano = dataObj.getUTCFullYear();
+    return `${dia}/${mes}/${ano}`;
+  }
+
+  return textoLimpo;
 }
 
 export default function CaminhoneirosContabilidadePage() {
@@ -40,7 +98,7 @@ export default function CaminhoneirosContabilidadePage() {
   /**
    * Busca os caminhoneiros reais do banco de dados MongoDB Atlas
    */
-  const buscarCaminhoneiros = async () => {
+  const buscarCaminhoneiros = useCallback(async () => {
     setCarregando(true);
     setMensagemStatus('');
 
@@ -68,11 +126,11 @@ export default function CaminhoneirosContabilidadePage() {
     } finally {
       setCarregando(false);
     }
-  };
+  }, [apiUrl]);
 
   useEffect(() => {
     buscarCaminhoneiros();
-  }, []);
+  }, [buscarCaminhoneiros]);
 
   // Filtro de busca local por Nome ou CPF
   const caminhoneirosFiltrados = caminhoneiros.filter((c) => {
@@ -85,7 +143,6 @@ export default function CaminhoneirosContabilidadePage() {
 
   return (
     <div style={estilos.containerGeral}>
-      
       {/* CABEÇALHO CLEAN */}
       <header style={estilos.headerClean}>
         <div>
@@ -100,7 +157,6 @@ export default function CaminhoneirosContabilidadePage() {
 
       {/* CONTEÚDO PRINCIPAL */}
       <main style={estilos.mainContent}>
-        
         {mensagemStatus && (
           <div style={estilos.caixaAlerta}>
             {mensagemStatus}
@@ -109,7 +165,6 @@ export default function CaminhoneirosContabilidadePage() {
 
         {/* CARTÃO BRANCO DE PESQUISA E TABELA */}
         <section style={estilos.cardBoxBranco}>
-          
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '0.75rem' }}>
             <h2 style={{ fontSize: '1.1rem', fontWeight: '800', color: '#0f172a', margin: 0 }}>
               🚚 Motoristas Cadastrados no Banco de Dados ({caminhoneirosFiltrados.length})
@@ -156,7 +211,7 @@ export default function CaminhoneirosContabilidadePage() {
                     <tr key={item._id || idx} style={{ borderBottom: '1px solid #e2e8f0' }}>
                       <td style={estilos.tdBold}>{item.nome || item.nomeCompleto || 'N/D'}</td>
                       <td style={estilos.td}>{item.cpf || 'N/D'}</td>
-                      <td style={estilos.td}>{item.dataNascimento || 'N/D'}</td>
+                      <td style={estilos.td}>{formatarDataNascimento(item.dataNascimento)}</td>
                       <td style={estilos.td}>{item.telefone || item.celular || 'N/D'}</td>
                       <td style={estilos.td}>{item.pix || 'N/D'}</td>
                       <td style={estilos.td}>
@@ -168,9 +223,7 @@ export default function CaminhoneirosContabilidadePage() {
               </tbody>
             </table>
           </div>
-
         </section>
-
       </main>
     </div>
   );

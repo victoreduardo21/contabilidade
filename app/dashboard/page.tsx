@@ -18,7 +18,7 @@ interface MotoristaApurado {
   id?: string;
   cpf: string;
   nome: string;
-  dataNascimento: string;
+  dataNascimento: string | number | null | undefined;
   telefone: string;
   quantidadeMinutas: number;
   rendimentoBruto: number;
@@ -29,6 +29,62 @@ interface MotoristaApurado {
   baseIrrf: number;
   valorIrrf: number;
   valorLiquido: number;
+}
+
+/**
+ * Formata datas vindas como:
+ * - Número serial do Excel/Sheets (ex.: 28466 -> 04/12/1977)
+ * - Data ISO / Date (ex.: 1973-05-25T00:00:00.000Z -> 25/05/1973)
+ * - Texto em DD/MM/AAAA (ex.: 25/05/1973 -> 25/05/1973)
+ */
+function formatarDataNascimento(valor?: string | number | null): string {
+  if (valor === undefined || valor === null) return 'N/D';
+
+  const textoLimpo = String(valor).trim();
+  if (!textoLimpo || textoLimpo.toUpperCase() === 'N/D' || textoLimpo === '-') {
+    return 'N/D';
+  }
+
+  // 1) Se já estiver no formato DD/MM/AAAA
+  const matchBR = textoLimpo.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (matchBR) {
+    const dia = matchBR[1].padStart(2, '0');
+    const mes = matchBR[2].padStart(2, '0');
+    const ano = matchBR[3];
+    return `${dia}/${mes}/${ano}`;
+  }
+
+  // 2) Se for número serial do Excel (ex.: 25982, 28466)
+  const numeroSerial = Number(textoLimpo.replace(',', '.'));
+  if (!Number.isNaN(numeroSerial) && Number.isFinite(numeroSerial) && numeroSerial > 1 && numeroSerial < 100000) {
+    const baseExcelUtc = Date.UTC(1899, 11, 30);
+    const msData = baseExcelUtc + Math.round(numeroSerial) * 86400000;
+    const dataObj = new Date(msData);
+
+    if (!Number.isNaN(dataObj.getTime())) {
+      const dia = String(dataObj.getUTCDate()).padStart(2, '0');
+      const mes = String(dataObj.getUTCMonth() + 1).padStart(2, '0');
+      const ano = dataObj.getUTCFullYear();
+      return `${dia}/${mes}/${ano}`;
+    }
+  }
+
+  // 3) Se for string ISO ou YYYY-MM-DD
+  const matchIso = textoLimpo.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (matchIso) {
+    return `${matchIso[3]}/${matchIso[2]}/${matchIso[1]}`;
+  }
+
+  // 4) Fallback para Date parseável
+  const dataObj = new Date(textoLimpo);
+  if (!Number.isNaN(dataObj.getTime())) {
+    const dia = String(dataObj.getUTCDate()).padStart(2, '0');
+    const mes = String(dataObj.getUTCMonth() + 1).padStart(2, '0');
+    const ano = dataObj.getUTCFullYear();
+    return `${dia}/${mes}/${ano}`;
+  }
+
+  return textoLimpo;
 }
 
 export default function DashboardContabilidadePage() {
@@ -70,7 +126,7 @@ export default function DashboardContabilidadePage() {
     const dataHoje = new Date();
     const mStr = String(dataHoje.getMonth() + 1).padStart(2, '0');
     const aStr = String(dataHoje.getFullYear());
-    
+
     setMesSelecionado(mStr);
     setAnoSelecionado(aStr);
   }, []);
@@ -122,7 +178,7 @@ export default function DashboardContabilidadePage() {
         'Competência': competencia,
         'Nome do Motorista': m.nome,
         'CPF': m.cpf,
-        'Data Nascimento': m.dataNascimento,
+        'Data Nascimento': formatarDataNascimento(m.dataNascimento),
         'Telefone / Contato': m.telefone,
         'Nº Viagens': m.quantidadeMinutas,
         'Rendimento Bruto (R$)': m.rendimentoBruto,
@@ -154,7 +210,6 @@ export default function DashboardContabilidadePage() {
 
   return (
     <div style={estilos.containerGeralBranco}>
-      
       {/* CABEÇALHO */}
       <header style={estilos.headerClean}>
         <div>
@@ -204,7 +259,6 @@ export default function DashboardContabilidadePage() {
 
       {/* CONTEÚDO PRINCIPAL */}
       <main style={estilos.mainContent}>
-        
         {mensagemStatus && (
           <div style={estilos.caixaStatus}>
             {mensagemStatus}
@@ -212,7 +266,6 @@ export default function DashboardContabilidadePage() {
         )}
 
         <section style={estilos.cardBoxBranco}>
-          
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '0.75rem' }}>
             <h2 style={{ fontSize: '1.1rem', fontWeight: '800', color: '#0f172a', margin: 0 }}>
               🚚 Demonstrativo Analítico de Fretes e Impostos ({competencia})
@@ -259,7 +312,7 @@ export default function DashboardContabilidadePage() {
                     <tr key={m.id || index} style={{ borderBottom: '1px solid #e2e8f0' }}>
                       <td style={estilos.tdBold}>{m.nome}</td>
                       <td style={estilos.td}>{m.cpf}</td>
-                      <td style={estilos.td}>{m.dataNascimento}</td>
+                      <td style={estilos.td}>{formatarDataNascimento(m.dataNascimento)}</td>
                       <td style={estilos.td}>{m.telefone}</td>
                       <td style={{ ...estilos.td, color: '#0f172a', fontWeight: '800' }}>
                         {formatarMoeda(m.rendimentoBruto)}
@@ -288,7 +341,6 @@ export default function DashboardContabilidadePage() {
         {motoristaModal && (
           <div style={estilos.overlayModal}>
             <div style={estilos.conteudoModalGoverno}>
-              
               <div style={estilos.headerGoverno}>
                 <span style={{ fontWeight: '800', fontSize: '1rem', color: '#0f172a' }}>📋 Espelho do Recibo RPA</span>
                 <button onClick={() => setMotoristaModal(null)} style={estilos.btnFecharGov}>✖</button>
@@ -312,7 +364,6 @@ export default function DashboardContabilidadePage() {
                 </div>
 
                 <div style={estilos.gridGov2}>
-                  
                   {/* DETALHAMENTO INSS */}
                   <div style={estilos.boxSecaoGov}>
                     <h4 style={estilos.tituloSecaoGov}>RETENÇÕES DE INSS</h4>
@@ -358,7 +409,6 @@ export default function DashboardContabilidadePage() {
                       <input type="text" disabled value={formatarMoeda(motoristaModal.valorLiquido)} style={{ ...estilos.inpGov, color: '#166534', fontWeight: '800', fontSize: '1rem' }} />
                     </div>
                   </div>
-
                 </div>
 
                 <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.5rem' }}>
@@ -369,13 +419,10 @@ export default function DashboardContabilidadePage() {
                     💾 Confirmar RPA
                   </button>
                 </div>
-
               </div>
-
             </div>
           </div>
         )}
-
       </main>
     </div>
   );
